@@ -40,6 +40,10 @@ KTX and layers the league logic on top.
   orb sounds stock (axe swing, `ambience/hum1.wav`) until the next map. Any
   other server precaches nothing for the orb (turned on mid-map there, it
   starts with the next map). Landing on a player telefrags them.
+  Its owner's client is told its state on every change (`//qwl orb …`, for
+  QWLeague's HUD, kept out of the demo); the demo, and so QTV, gets every
+  player's (`//qwl orbof <slot> …`), on every change and again every 2 s,
+  so a spectator's HUD follows whoever they track.
 - Assorted `motd` / `vote` / `world` tweaks for matchmade servers.
 
 Most behaviour is gated behind `k_qwleague_*` / `k_mm_*` cvars (off by default),

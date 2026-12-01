@@ -2097,6 +2097,8 @@ void StartFrame(int time)
 
 	DoMVDAutoTrack(); // mvd autotrack stuff
 
+	Orb_Frame(); // QWLeague: every player's orb told the demo again, now and then (QTV's spectators' HUD)
+
 	CheckTiming(); // check if client lagged or returned from lag
 
 	if (intermission_running && (g_globalvars.time >= (intermission_exittime - 1))

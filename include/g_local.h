@@ -613,6 +613,7 @@ void Orb_Precache(void);
 void Orb_Command(void);
 void Orb_MatchStart(void);
 void Orb_Spawned(gedict_t *p);
+void Orb_Frame(void);
 
 #define TELEDEATH(e) ((e)->deathtype == dtTELE1 || (e)->deathtype == dtTELE2 || (e)->deathtype == dtTELE3)
 

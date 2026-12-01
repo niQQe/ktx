@@ -22,6 +22,10 @@
  * Its owner's client is told its state on every change, for QWLeague's HUD
  * (orb_tell): "//qwl orb <ready in> <cooldown> <out> <left> <life>", a
  * comment to any other client. Only where orb mode may be played (orb_files).
+ * The demo (and so QTV, where QWLeague's spectators watch) gets every
+ * player's instead, their slot first: "//qwl orbof <slot> ...", on every
+ * change and again every ORB_DEMO_EVERY seconds (Orb_Frame), so the HUD
+ * follows whoever a spectator tracks, joined late or switched to them.
  *
  * The orb is progs/s_light.spr with EF_RED | EF_GREEN | EF_BLUE: every
  * ezQuake draws that as a white light, and QWLeague's client recognises it
@@ -61,6 +65,7 @@ void teleport_touch(void);
 #define ORB_DEFAULT_COOLDOWN	30
 #define ORB_DEFAULT_LIFE	2.5
 #define ORB_BURST_DAMAGE	100		// at its heart, half a point less a unit out (T_RadiusDamage): gone 140 out
+#define ORB_DEMO_EVERY		2		// seconds: every player's orb told the demo again (a spectator joined late)
 
 // The player hull a teleport has to fit.
 #define ORB_HULL_MINS		-16, -16, -24
@@ -113,28 +118,47 @@ void Orb_Precache(void)
 	}
 }
 
-// p's client told its orb's state, for QWLeague's HUD: "//qwl orb <ready in> <cooldown> <out> <left> <life>",
-// seconds, out 0 none, 1 flying, 2 stuck, left a stuck orb's time to its burst; "//qwl orb off" with orb mode off.
-// A comment to any other client (it starts "//"). Nothing where orb mode can't be played.
-static void orb_tell(gedict_t *p)
+// p's orb's state as QWLeague's HUD reads it, into buf: "<ready in> <cooldown> <out> <left> <life>", seconds, out
+// 0 none, 1 flying, 2 stuck, left a stuck orb's time to its burst; "off" with orb mode off.
+static void orb_state(gedict_t *p, char *buf, size_t size)
 {
 	gedict_t *orb = p->orb;
 	int out = !orb ? 0 : (orb->orb_stuck ? 2 : 1);
+
+	if (!cvar("k_orb"))
+	{
+		strlcpy(buf, "off", size);
+
+		return;
+	}
+
+	snprintf(buf, size, "%.2f %.2f %d %.2f %.2f", max(0, p->orb_ready_time - g_globalvars.time), orb_cooldown(),
+				out, (out == 2) ? max(0, orb->orb_die_time - g_globalvars.time) : 0, orb_life());
+}
+
+// p's orb's state told the demo, for a spectator tracking them: "//qwl orbof <slot> <state>" (slot: p's, from 0).
+static void orb_tell_demo(gedict_t *p)
+{
+	char state[64];
+
+	orb_state(p, state, sizeof(state));
+	stuffcmd_flags(p, STUFFCMD_DEMOONLY, "//qwl orbof %d %s\n", NUM_FOR_EDICT(p) - 1, state);
+}
+
+// p's orb's state told: p's client, for QWLeague's HUD ("//qwl orb <state>", kept out of the demo), and the demo
+// (orb_tell_demo). A comment to any other client (it starts "//"). Nothing where orb mode can't be played.
+static void orb_tell(gedict_t *p)
+{
+	char state[64];
 
 	if (!orb_files || (p->ct != ctPlayer))
 	{
 		return;
 	}
 
-	if (!cvar("k_orb"))
-	{
-		stuffcmd(p, "//qwl orb off\n");
-
-		return;
-	}
-
-	stuffcmd(p, "//qwl orb %.2f %.2f %d %.2f %.2f\n", max(0, p->orb_ready_time - g_globalvars.time), orb_cooldown(),
-				out, (out == 2) ? max(0, orb->orb_die_time - g_globalvars.time) : 0, orb_life());
+	orb_state(p, state, sizeof(state));
+	stuffcmd_flags(p, STUFFCMD_IGNOREINDEMO, "//qwl orb %s\n", state);
+	orb_tell_demo(p);
 }
 
 static void orb_remove(gedict_t *orb)
@@ -722,4 +746,23 @@ void Orb_MatchStart(void)
 void Orb_Spawned(gedict_t *p)
 {
 	orb_tell(p);
+}
+
+// Every ORB_DEMO_EVERY seconds, every player's orb told the demo again: a spectator who joined QTV late, or
+// switched to another player, otherwise sees nothing till that orb next changes. Each frame, from StartFrame.
+void Orb_Frame(void)
+{
+	static float next;
+	gedict_t *p;
+
+	if (!orb_files || (g_globalvars.time < next && g_globalvars.time >= next - ORB_DEMO_EVERY))
+	{
+		return;	// (the clock gone back, a new map: told now)
+	}
+
+	next = g_globalvars.time + ORB_DEMO_EVERY;
+	for (p = world; (p = find_plr(p));)
+	{
+		orb_tell_demo(p);
+	}
 }
