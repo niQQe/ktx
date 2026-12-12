@@ -1114,6 +1114,7 @@ void FirstFrame(void)
 	// k_match_id: opaque qwleague session id, emitted with end-of-match stats
 	// so the backend can correlate the JSON to a specific matchmade session.
 	RegisterCvarEx("k_match_id", "");
+	RegisterCvarEx("k_qwl_instance", ""); // Agent spool filename suffix, unique per spawn.
 	// k_shutdown_on_end: when 1, the server `quit`s itself after MatchEndStats.
 	// Used by the qwleague-agent so per-match mvdsv processes terminate cleanly.
 	RegisterCvarEx("k_shutdown_on_end", "0");
