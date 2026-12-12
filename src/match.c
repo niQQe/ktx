@@ -3735,6 +3735,36 @@ void mm_notify_connect(void)
 	trap_executecmd();
 }
 
+// The gamedir is shared by all servers. One file per spawn keeps both
+// the async engine upload and the agent's exit-time retry on the same
+// result. Older agents still expect the unsuffixed names.
+static void mm_post_result(const char *kind, const char *body)
+{
+	const char *id = cvar_string("k_qwl_instance");
+	char filename[64];
+	fileHandle_t fh = 0;
+	int i;
+
+	for (i = 0; id[i]; ++i)
+	{
+		if (i >= 32 || !((id[i] >= 'a' && id[i] <= 'z') ||
+				(id[i] >= 'A' && id[i] <= 'Z') || (id[i] >= '0' && id[i] <= '9')))
+		{
+			return;
+		}
+	}
+	snprintf(filename, sizeof(filename), "mm_%s%s%s.json", kind, i ? "_" : "", id);
+	if (trap_FS_OpenFile(filename, &fh, FS_WRITE_BIN) < 0)
+	{
+		return;
+	}
+	trap_FS_WriteFile(body, strlen(body), fh);
+	trap_FS_CloseFile(fh);
+	localcmd("\nsv_web_postfile ServerApi/UploadGameStats \"\" \"%s\" *internal authinfo\n",
+			filename);
+	trap_executecmd();
+}
+
 // Tell qwleague a matchmade session was aborted before it ever produced a
 // result (e.g. everyone left during warmup/countdown). POSTs a minimal
 // {match_id, aborted} to /ServerApi/UploadGameStats so the backend marks the
@@ -3747,7 +3777,6 @@ void mm_notify_aborted(void)
 	const char *secret = cvar_string("k_qwleague_secret");
 	const char *loser = cvar_string("k_match_forfeit_loser");
 	char body[256];
-	fileHandle_t fh = 0;
 
 	if (!is_matchmade_server() || !match_id[0] || !callback[0])
 	{
@@ -3771,16 +3800,7 @@ void mm_notify_aborted(void)
 				match_id, secret);
 	}
 
-	if (trap_FS_OpenFile("mm_abort.json", &fh, FS_WRITE_BIN) < 0)
-	{
-		return;
-	}
-	trap_FS_WriteFile(body, strlen(body), fh);
-	trap_FS_CloseFile(fh);
-
-	localcmd("\nsv_web_postfile ServerApi/UploadGameStats \"\" \"%s\" *internal authinfo\n",
-			"mm_abort.json");
-	trap_executecmd();
+	mm_post_result("abort", body);
 }
 
 // Posted when a player abandons a series mid-flow (during a LATER map's warmup)
@@ -3795,7 +3815,6 @@ void mm_notify_forfeit(void)
 	const char *secret = cvar_string("k_qwleague_secret");
 	const char *loser = cvar_string("k_match_forfeit_loser");
 	char body[256];
-	fileHandle_t fh = 0;
 
 	if (!is_matchmade_server() || !match_id[0] || !callback[0])
 	{
@@ -3807,16 +3826,7 @@ void mm_notify_forfeit(void)
 			"\"aborted\":0,\"secret\":\"%s\"}",
 			match_id, loser, secret);
 
-	if (trap_FS_OpenFile("mm_forfeit.json", &fh, FS_WRITE_BIN) < 0)
-	{
-		return;
-	}
-	trap_FS_WriteFile(body, strlen(body), fh);
-	trap_FS_CloseFile(fh);
-
-	localcmd("\nsv_web_postfile ServerApi/UploadGameStats \"\" \"%s\" *internal authinfo\n",
-			"mm_forfeit.json");
-	trap_executecmd();
+	mm_post_result("forfeit", body);
 }
 
 // Reset player frags and start the timer.
