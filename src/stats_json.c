@@ -343,7 +343,22 @@ void json_player_detail(fileHandle_t handle, int player_num, gedict_t *player, c
 	S2di(handle, INDENT6 "\"top-color\": %d," JSON_CR, iKey(player, "topcolor"));
 	S2di(handle, INDENT6 "\"bottom-color\": %d," JSON_CR, iKey(player, "bottomcolor"));
 	S2di(handle, INDENT6 "\"ping\": %d," JSON_CR, iKey(player, "ping"));
-	S2di(handle, INDENT6 "\"login\": \"%s\"," JSON_CR, ezinfokey(player, "login"));
+	{
+		// Prefer the token pinned at connect (*mtoken — protected, clients
+		// cannot change it) over the mutable client-set "qwleague_token": a
+		// mid-series userinfo change once mislabeled a row (match 336).
+		// Casual servers set neither, so fall back to the QW-auth login.
+		const char *login_id = ezinfokey(player, "*mtoken");
+		if (!login_id[0])
+		{
+			login_id = ezinfokey(player, "qwleague_token");
+		}
+		if (!login_id[0])
+		{
+			login_id = ezinfokey(player, "login");
+		}
+		S2di(handle, INDENT6 "\"login\": \"%s\"," JSON_CR, login_id);
+	}
 	S2di(handle, INDENT6 "\"name\": \"%s\"," JSON_CR, json_string(getname(player)));
 	S2di(handle, INDENT6 "\"team\": \"%s\"," JSON_CR, json_string(team));
 	S2di(handle,
@@ -363,6 +378,30 @@ void json_player_detail(fileHandle_t handle, int player_num, gedict_t *player, c
 	S2di(handle, INDENT6 "\"speed\": { \"max\": %f, \"avg\": %f }," JSON_CR,
 			player->ps.velocity_max,
 			player->ps.vel_frames > 0 ? player->ps.velocity_sum / player->ps.vel_frames : 0.);
+	S2di(handle, INDENT6 "\"movement\": { \"strafe_changes\": %d, \"perfect_strafes\": %d,"
+			" \"session\": { \"strafe_changes\": %d, \"perfect_strafes\": %d,"
+			" \"socd_detections\": %d, \"socd_validations\": %d, \"assisted\": %d },"
+			" \"version\": \"%s\" }," JSON_CR,
+			player->matchStrafeChangeCount, player->matchPerfectStrafeCount,
+			player->totalStrafeChangeCount, player->totalPerfectStrafeCount,
+			player->socdDetectionCount, player->socdValidationCount,
+			socd_movement_assisted(player) ? 1 : 0, SOCD_DETECTION_VERSION);
+	// SOCD (keyboard strafe-assist) counters, so the brain can log a detection
+	// against the account instead of it only scrolling past in the scoreboard.
+	// QWLeague reads this block ($.socd.*); "movement" above is the upstream
+	// shape. Counters are zeroed per map in SM_PrepareClients; match_* only
+	// tick while the match is live, total_* include warmup.
+	if (!player->isBot)
+	{
+		S2di(handle,
+				INDENT6 "\"socd\": { \"version\": \"%s\", \"detections\": %d, \"validations\": %d, "
+				"\"strafes\": %d, \"perfect\": %d, \"total_strafes\": %d, \"total_perfect\": %d, "
+				"\"assisted\": %s, \"mode\": %d }," JSON_CR,
+				SOCD_DETECTION_VERSION, player->socdDetectionCount, player->socdValidationCount,
+				player->matchStrafeChangeCount, player->matchPerfectStrafeCount,
+				player->totalStrafeChangeCount, player->totalPerfectStrafeCount,
+				socd_movement_assisted(player) ? "true" : "false", (int)cvar("k_socd"));
+	}
 	if (GetHandicap(player) != 100)
 	{
 		S2di(handle, INDENT6 "\"handicap\": %d," JSON_CR, GetHandicap(player));
@@ -469,6 +508,12 @@ void json_match_header(fileHandle_t handle, char *ip, int port)
 	S2di(handle, INDENT2 "\"map\": \"%s\"," JSON_CR, json_string(mapname));
 	S2di(handle, INDENT2 "\"hostname\": \"%s\"," JSON_CR,
 			json_string(striphigh(cvar_string("hostname"))));
+	S2di(handle, INDENT2 "\"match_id\": \"%s\"," JSON_CR,
+			json_string(cvar_string("k_match_id")));
+	S2di(handle, INDENT2 "\"forfeit_loser\": \"%s\"," JSON_CR,
+			json_string(cvar_string("k_match_forfeit_loser")));
+	S2di(handle, INDENT2 "\"aborted\": %d," JSON_CR,
+			(int) cvar("k_match_aborted"));
 	S2di(handle, INDENT2 "\"ip\": \"%s\"," JSON_CR, json_string(ip));
 	S2di(handle, INDENT2 "\"port\": %d," JSON_CR, port);
 	if (!strnull(matchtag))

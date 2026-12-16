@@ -985,6 +985,8 @@ typedef struct gedict_s
 // { kick mode
 	struct gedict_s *k_playertokick;		// player selected to be kicked
 	float k_kicking;						// if player is in kick mode
+	qbool k_was_kicked;						// qwleague: admin-kicked — removed, not abandoned;
+											// don't blame as the match's first leaver
 // }
 	float k_1spawn;							// NOT_SURE: used in kteams respawn code...
 	float k_accepted;						// NOT_SURE:
@@ -1089,6 +1091,19 @@ typedef struct gedict_s
 
 	pos_t pos[MAX_POSITIONS];				// for player pos_save / pos_move
 	float pos_move_time;					// for player pos_save / pos_move
+
+// { orb mode (orb.c)
+	struct gedict_s *orb;					// player: the orb out, or NULL
+	float orb_ready_time;					// player: when the next orb may be thrown
+	float orb_launch_time;					// orb: when it was thrown
+	float orb_move_time;					// orb: when it last moved
+	float orb_die_time;						// orb: when a stuck orb goes
+	qbool orb_stuck;						// orb: stuck to something
+	vec3_t orb_normal;						// orb: the surface it stuck to faces this way
+	struct gedict_s *orb_anchor;			// orb: the brush or teleporter it stuck to, or NULL
+	vec3_t orb_anchor_ofs;					// orb: where it sits on the anchor
+	vec3_t orb_thrown_from;					// orb: its thrower's origin at the throw, where they stood
+// }
 
 // { CTF
 	struct gedict_s *hook;					// grapple
@@ -1201,6 +1216,12 @@ typedef struct gedict_s
 // }
 
 	char *f_checkbuf;						// for /cmd check f_xxx
+
+	// qwleague matchmade ruleset gate: deadline by which this player must have
+	// replied to the connect-time `f_ruleset` probe with the required ruleset,
+	// else they're kicked. 0 = not pending. Reply text is captured into
+	// f_checkbuf (reused) while this is armed.
+	float mm_rs_deadline;
 
 	// Yawnmode variables
 	vec3_t old_vel;							// store pre physicsthink velocity

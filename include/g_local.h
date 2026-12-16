@@ -667,6 +667,13 @@ void spawn_tfog(vec3_t org);
 
 void teleport_player(gedict_t *player, vec3_t origin, vec3_t angles, int flags);
 
+// orb.c
+void Orb_Precache(void);
+void Orb_Command(void);
+void Orb_MatchStart(void);
+void Orb_Spawned(gedict_t *p);
+void Orb_Frame(void);
+
 #define TELEDEATH(e) ((e)->deathtype == dtTELE1 || (e)->deathtype == dtTELE2 || (e)->deathtype == dtTELE3)
 
 // runes.c
@@ -715,6 +722,7 @@ typedef struct cmd_s
 #define CF_REDIRECT			( 1<<7 )						/* command will be redirected to server as /cmd commandname */
 #define CF_MATCHLESS_ONLY	( 1<<8 )						/* command valid for matchLess mode _only_ */
 #define CF_CONNECTION_FLOOD ( 1<<9 )						/* allow flood at connection time, say first 30 seconds */
+#define CF_RULES			( 1<<10 )						/* command changes a global game rule: blocked outright on qwleague matchmade servers */
 
 extern cmd_t cmds[];
 
@@ -888,6 +896,9 @@ void vote_check_all(void);
 #define OV_SWAPALL ( VOTE_FOFS ( swapall ) )
 #define MAX_RPICKUP_RECUSION 3
 #define MAX_PAUSE_REQUESTS 3
+// Max /extend uses per match (each adds +2:00 to a pause or technical timeout).
+// Pooled per match (not per player/team) so the total stall is bounded.
+#define MAX_MATCH_EXTENDS 2
 
 void ElectThink(void);
 void AbortElect(void);
@@ -1319,6 +1330,41 @@ void private_game_vote(void);
 void vote_check_privategame(void);
 qbool private_game_voteable(void);
 qbool private_game_by_default(void);
+
+// qwrumble matchmade-server helpers
+qbool is_matchmade_server(void);
+void mm_apply_match_tag(void);
+qbool mm_token_allowed(const char *token);
+qbool mm_forced_name(gedict_t *p, char *out, int out_size);
+qbool mm_forced_colors(gedict_t *p, int *top, int *bottom);
+void mm_force_colors(gedict_t *p);
+void mm_maybe_auto_start(void);
+void mm_fill_bots(void);
+void mm_handle_disconnect(void);
+void mm_notify_connect(void);
+void mm_shutdown_think(void);
+void mm_join_deadline_think(void);
+void mm_paused_tic(int duration_ms);
+qbool mm_forfeit_is_active(void);
+void mm_extend_forfeit_deadline(int ms);
+int mm_series_map_count(void);
+void mm_series_map_at(int idx, char *out, int out_sz);
+int mm_map_disallow_weapons(void);
+void mm_arm_ruleset_check(gedict_t *p);
+qbool mm_capture_ruleset_reply(gedict_t *p, const char *say_text);
+void mm_check_ruleset_deadlines(void);
+void mm_prewar_think(void);
+void mm_abandon_think(void);
+void mm_notify_aborted(void);
+void mm_prematch_clocks_reset(void);
+float mm_epilogue_maxspeed(void);
+qbool mm_epilogue_out(gedict_t *p);
+qbool mm_epilogue_holds_fire(void);
+void mm_intermission_begin(void);
+qbool mm_intermission_sent(gedict_t *p);
+void mm_intermission_one(gedict_t *p);
+void mm_intermission_rest(void);
+void execute_changelevel(void);
 
 // set when match is starting, otherwise a normal spawn
 extern qbool initial_match_spawns;
