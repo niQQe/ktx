@@ -1896,6 +1896,34 @@ static const char *mm_player_token(gedict_t *p)
 	return tok;
 }
 
+// Tell every client whose QWLeague account `p` is: the id in front of their
+// match token ("u<user id>-<secret>"), as the protected userinfo key
+// "*qwl_id". The server engine passes that key on to clients and demos
+// (shortinfotbl); the token itself it never does. Call it with the token
+// checked at connect. "" for a token without an id (an older brain's).
+void mm_publish_account(gedict_t *p, const char *token)
+{
+	char id[12];
+	int i = 0;
+
+	if (token[0] == 'u')
+	{
+		while (isdigit((unsigned char) token[i + 1]) && (i < (int) sizeof(id) - 1))
+		{
+			id[i] = token[i + 1];
+			i++;
+		}
+
+		if (token[i + 1] != '-')
+		{
+			i = 0;
+		}
+	}
+	id[i] = 0;
+
+	SetUserInfo(p, "*qwl_id", id, SETUSERINFO_STAR);
+}
+
 // Look up the locked display name for player `p` from the agent-supplied
 // `k_token_names` map, formatted as "<token>|<name>|<token>|<name>|...".
 // Pipe-delimited (not space) so handles containing spaces survive. Returns

@@ -10,6 +10,10 @@ KTX and layers the league logic on top.
 - **Match-token connect gate** — only rostered players' tokens may join a
   matchmade server. IP-to-token binding was removed so players connecting through
   qwfwd / UDP proxies aren't locked out.
+- **Whose account a player is** (`*qwl_id`) — the user id in front of a match
+  token (`u<user id>-<secret>`), set at connect once the token is checked, so a
+  client can't fake it. Clients and demos get it from a server engine that has
+  it in `shortinfotbl` (ezquakesv's); the token itself never goes out.
 - **Bo3/BoN series** — one server plays an ordered map list via `k_series_*`.
 - **Recoverable-disconnect match flow** — ready-gate warmup, per-map forfeit,
   `reconnect` / `proceed` / `abort`, and a no-fault early-abort window (`k_mm_*`).
