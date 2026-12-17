@@ -1572,6 +1572,7 @@ qbool CanConnect(void)
 			// mislabeled a player's scoreboard row with a teammate's token in
 			// match 336). Clients cannot modify *-keys, so it stays authoritative.
 			SetUserInfo(self, "*mtoken", my_token, SETUSERINFO_STAR);
+			mm_publish_account(self, my_token);
 
 			// Single-slot-per-token: if another connected player already
 			// holds this token, reject. Prevents stream-sniping where a
