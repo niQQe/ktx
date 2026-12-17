@@ -1271,6 +1271,7 @@ qbool private_game_by_default(void);
 qbool is_matchmade_server(void);
 void mm_apply_match_tag(void);
 qbool mm_token_allowed(const char *token);
+void mm_publish_account(gedict_t *p, const char *token);
 qbool mm_forced_name(gedict_t *p, char *out, int out_size);
 qbool mm_forced_colors(gedict_t *p, int *top, int *bottom);
 void mm_force_colors(gedict_t *p);
