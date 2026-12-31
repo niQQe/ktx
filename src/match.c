@@ -2341,6 +2341,75 @@ static void mm_arm_abandon(void)
 	}
 }
 
+// A client that says `qwl` 2 in userinfo draws the warmup and the countdown
+// itself, from what mm_tell gives it. (1 reads KTX's prints.)
+static qbool mm_draws_own(gedict_t *p)
+{
+	return !p->isBot && (iKey(p, "qwl") >= 2);
+}
+
+// Tell p's client alone: `key` in its copy of the serverinfo. The server's own
+// is untouched, and a new map's fresh copy has none of it.
+static void mm_tell(gedict_t *p, const char *key, const char *value)
+{
+	g_globalvars.msg_entity = EDICT_TO_PROG(p);
+	WriteByte(MSG_ONE, SVC_SERVERINFO);
+	WriteString(MSG_ONE, (char *) key);
+	WriteString(MSG_ONE, (char *) value);
+}
+
+// A centre print to everyone, but `count` as `qwl_count` to those who draw it
+// themselves: "w <ready> <players> <seconds>" in the warmup, "c <seconds>" in
+// the countdown, "" neither. The time after it tells two alike apart.
+static void mm_print_count(const char *count, const char *text)
+{
+	gedict_t *p;
+	char told[48] = "";
+	qbool own = false;
+
+	if (count[0])
+	{
+		snprintf(told, sizeof(told), "%s %d", count, (int) g_globalvars.time);
+	}
+	for (p = world; (p = find_client(p));)
+	{
+		own |= mm_draws_own(p);
+	}
+	if (!own)
+	{
+		G_cp2all("%s", text);
+
+		return;
+	}
+
+	for (p = world; (p = find_client(p));)
+	{
+		if (mm_draws_own(p))
+		{
+			mm_tell(p, "qwl_count", told);
+		}
+		else
+		{
+			G_centerprint(p, "%s", text);
+		}
+	}
+}
+
+// Who is ready, to those who draw the warmup themselves: `qwl_ready`, their
+// accounts (*qwl_id), a space between them, "-" while no one is.
+static void mm_tell_ready(const char *ids)
+{
+	gedict_t *p;
+
+	for (p = world; (p = find_client(p));)
+	{
+		if (mm_draws_own(p))
+		{
+			mm_tell(p, "qwl_ready", ids[0] ? ids : "-");
+		}
+	}
+}
+
 // Warmup ticker. Spawned once everyone's connected. Players are unreadied (so
 // they can move/shoot/prewar) until the map's warmup budget (mm_warmup_left) runs
 // out, then we force-ready and start the real countdown. Cancels itself if the
@@ -2372,6 +2441,7 @@ void mm_prewar_think(void)
 	// bounded by the warmup length.
 	{
 		int total = 0, rdy = 0;
+		char ids[64] = "";	// a client keeps no longer value: whoever doesn't fit is left out
 		for (p = world; (p = find_plr(p));)
 		{
 			if (p->isBot)
@@ -2381,14 +2451,25 @@ void mm_prewar_think(void)
 			total++;
 			if (p->ready)
 			{
+				const char *id = ezinfokey(p, "*qwl_id");
+
 				rdy++;
+				if (id[0] && (strlen(ids) + strlen(id) + 2 <= sizeof(ids)))
+				{
+					strlcat(ids, ids[0] ? " " : "", sizeof(ids));
+					strlcat(ids, id, sizeof(ids));
+				}
 			}
 		}
 		if (!(total > 0 && rdy >= total) && mm_warmup_left > 0)
 		{
 			int cs = mm_warmup_left;
-			G_cp2all("WARMUP - type \"ready\"\n\n%d / %d ready\n\nstarts in %d:%02d",
-					rdy, total, cs / 60, cs % 60);
+			char count[32];
+
+			snprintf(count, sizeof(count), "w %d %d %d", rdy, total, cs);
+			mm_print_count(count, va("WARMUP - type \"ready\"\n\n%d / %d ready\n\nstarts in %d:%02d",
+							rdy, total, cs / 60, cs % 60));
+			mm_tell_ready(ids);
 			mm_warmup_left -= 1;
 			self->s.v.nextthink = g_globalvars.time + 1;
 			return;
@@ -2396,7 +2477,7 @@ void mm_prewar_think(void)
 	}
 
 	// All ready (or warmup expired) — ready everyone and start the real countdown.
-	G_cp2all(" ");
+	mm_print_count("", " ");
 	for (p = world; (p = find_plr(p));)
 	{
 		if (!p->isBot)
@@ -4469,7 +4550,7 @@ void PrintCountdown(int seconds)
 		strlcat(text, "\nno matchtag\n\n\n", sizeof(text));
 	}
 
-	G_cp2all("%s", text);
+	mm_print_count(va("c %d", seconds), text);
 }
 
 qbool isCanStart(gedict_t *s, qbool forceMembersWarn)
@@ -4704,7 +4785,7 @@ void TimerStartThink(void)
 	}
 	else if (self->cnt2 <= 0)
 	{
-		G_cp2all("%s", "");
+		mm_print_count("", "");
 
 		StartMatch();
 
@@ -4724,7 +4805,10 @@ void TimerStartThink(void)
 				G_sprint(p, 2, "%s!\n", gr);
 			}
 
-			stuffcmd(p, "play buttons/switch04.wav\n");
+			if (!mm_draws_own(p))	// (it has sounds of its own)
+			{
+				stuffcmd(p, "play buttons/switch04.wav\n");
+			}
 		}
 	}
 
@@ -5176,7 +5260,7 @@ void StopTimer(int removeDemo)
 	gedict_t *timer, *p;
 
 	if (match_in_progress == 1)
-		G_cp2all("%s", ""); // clear center print
+		mm_print_count("", ""); // clear center print
 
 	k_force = 0;
 	match_in_progress = 0;
